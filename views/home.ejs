@@ -100,12 +100,11 @@
                             </span>
 
                             <% if (project.status === 'completed') { %>
-                                <a href="/reports/bao_cao_du_an_<%= project.id %>.pdf" download class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shadow-lg shadow-indigo-600/30">
-                                    📥 Tải Báo Cáo PDF
+                                <a href="/projects/download-report/<%= project.id %>" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shadow-lg shadow-indigo-600/30">
+                                        📥 Tải Báo Cáo PDF
                                 </a>
                             <% } %>
                         </div>
-
                     </div>
                 <% }) %>
             <% } %>

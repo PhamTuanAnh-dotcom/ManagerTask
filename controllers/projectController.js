@@ -65,12 +65,27 @@ export const createProjectByAI = async (req, res) => {
           ]
         }
         `;
-
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: promptPrompt,
-        });
-
+        console.log("Đang gửi yêu cầu cho AI...");
+        let response;
+        let retries = 3;
+        // Cơ chế retry khi gặp lỗi quá tải 503 từ Google
+        while (retries > 0) {
+            try {
+                response = await ai.models.generateContent({
+                    model: 'gemini-3.5-flash-lite',
+                    contents: promptPrompt,
+                });
+                break; // Nếu thành công thì thoát vòng lặp
+            } catch (apiError) {
+                retries--;
+                console.warn(`⚠️ AI quá tải hoặc lỗi mạng, đang thử lại (${3 - retries}/3)...`);
+                if (retries === 0) throw apiError; // Hết lượt thì ném lỗi ra ngoài
+                await new Promise(resolve => setTimeout(resolve, 2000)); // Đợi 2 giây rồi thử tiếp
+            }
+        }
+        
+        console.log("AI đã phản hồi xong!");
+        
         const rawText = response.text.trim();
         const cleanJsonStr = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
         const aiResult = JSON.parse(cleanJsonStr);
@@ -96,51 +111,64 @@ export const createProjectByAI = async (req, res) => {
 };
 
 const generateProjectPDF = async (projectId) => {
-    try {
-        const [projects] = await db.query('SELECT * FROM projects WHERE id = ?', [projectId]);
-        if (projects.length === 0) return;
-        const project = projects[0];
+    return new Promise(async (resolve, reject) => {
+        try {
+            const [projects] = await db.query('SELECT * FROM projects WHERE id = ?', [projectId]);
+            if (projects.length === 0) return resolve();
+            const project = projects[0];
 
-        const [stages] = await db.query('SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number ASC', [projectId]);
+            const [stages] = await db.query('SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number ASC', [projectId]);
+            
+            const reportDir = path.join(__dirname, '../public/reports');
+            if (!fs.existsSync(reportDir)) {
+                fs.mkdirSync(reportDir, { recursive: true });
+            }
 
-        
-        const doc = new PDFDocument({ margin: 50 });
-        const reportDir = path.join(__dirname, '../public/reports');
-        if (!fs.existsSync(reportDir)) {
-            fs.mkdirSync(reportDir, { recursive: true });
-        }
+            const fileName = `bao_cao_du_an_${project.id}.pdf`;
+            const filePath = path.join(reportDir, fileName);
 
-        const fileName = `bao_cao_du_an_${project.id}.pdf`;
-        const filePath = path.join(reportDir, fileName);
-        const writeStream = fs.createWriteStream(filePath);
-        doc.pipe(writeStream);
+            const doc = new PDFDocument({ margin: 50 });
+            const writeStream = fs.createWriteStream(filePath);
+            doc.pipe(writeStream);
 
-      
-        doc.fontSize(20).text('BAO CAO TIEN DO DU AN QUAN LY', { align: 'center' });
-        doc.moveDown();
+            doc.fontSize(20).text('BAO CAO TIEN DO DU AN QUAN LY', { align: 'center' });
+            doc.moveDown();
 
-        doc.fontSize(14).text(`Ten du an: ${project.title}`);
-        doc.text(`Tong thoi gian thuc hien: ${project.total_days} ngay (${project.total_days * 8} gio)`);
-        doc.text(`Trang thai: HOAN THANH 100%`);
-        doc.moveDown();
+            doc.fontSize(14).text(`Ten du an: ${project.title}`);
+            doc.text(`Tong thoi gian thuc hien: ${project.total_days} ngay (${project.total_days * 8} gio)`);
+            doc.text(`Trang thai: HOAN THANH 100%`);
+            doc.moveDown();
 
-        doc.fontSize(16).text('Chi tiet cac giai doan da thuc hien:');
-        doc.moveDown(0.5);
-
-        stages.forEach((stage) => {
-            doc.fontSize(12).text(`- Giai đoạn ${stage.stage_number}: ${stage.title}`);
-            doc.text(`  So gio phan bo: ${stage.allocated_hours} gio`);
-            doc.text(`  Mo ta: ${stage.description}`);
-            doc.text(`  Link san pham: ${stage.submission_link || 'N/A'}`);
+            doc.fontSize(16).text('Chi tiet cac giai doan da thuc hien:');
             doc.moveDown(0.5);
-        });
 
-        doc.end();
+            stages.forEach((stage) => {
+                doc.fontSize(12).text(`- Giai đoạn ${stage.stage_number}: ${stage.title}`);
+                doc.text(`  So gio phan bo: ${stage.allocated_hours} gio`);
+                doc.text(`  Mo ta: ${stage.description}`);
+                doc.text(`  Link san pham: ${stage.submission_link || 'N/A'}`);
+                doc.moveDown(0.5);
+            });
 
-        await db.query('UPDATE projects SET status = "completed" WHERE id = ?', [projectId]);
-    } catch (error) {
-        console.error('Lỗi khi tạo file PDF báo cáo:', error);
-    }
+            doc.end();
+
+            // Đợi ghi xong file vào ổ cứng rồi mới update DB
+            writeStream.on('finish', async () => {
+                await db.query('UPDATE projects SET status = "completed" WHERE id = ?', [projectId]);
+                console.log(`Đã tạo thành công file PDF tại: ${filePath}`);
+                resolve();
+            });
+
+            writeStream.on('error', (err) => {
+                console.error('Lỗi khi ghi stream PDF:', err);
+                reject(err);
+            });
+
+        } catch (error) {
+            console.error('Lỗi khi tạo file PDF báo cáo:', error);
+            reject(error);
+        }
+    });
 };
 
 export const updateStageStatus = async (req, res) => {
@@ -153,18 +181,15 @@ export const updateStageStatus = async (req, res) => {
             [submission_link || 'Đã nộp sản phẩm', stageId]
         );
 
-        // 2. Tìm xem stage này thuộc project nào
         const [stages] = await db.query('SELECT project_id FROM stages WHERE id = ?', [stageId]);
         if (stages.length > 0) {
             const projectId = stages[0].project_id;
 
-            // 3. Kiểm tra xem còn giai đoạn nào chưa hoàn thành trong dự án này không
             const [pendingStages] = await db.query(
                 'SELECT * FROM stages WHERE project_id = ? AND status != "completed"',
                 [projectId]
             );
 
-            // Nếu tất cả các giai đoạn đã hoàn thành -> Tự động sinh báo cáo PDF
             if (pendingStages.length === 0) {
                 await generateProjectPDF(projectId);
             }
@@ -174,5 +199,27 @@ export const updateStageStatus = async (req, res) => {
     } catch (error) {
         console.error('Lỗi cập nhật giai đoạn:', error);
         res.redirect('/projects');
+    }
+};
+export const downloadProjectPDF = async (req, res) => {
+    try {
+        const { projectId } = req.params;
+        const filePath = path.join(__dirname, `../public/reports/bao_cao_du_an_${projectId}.pdf`);
+
+        // Kiểm tra xem file PDF đã tồn tại trên ổ cứng chưa
+        if (fs.existsSync(filePath)) {
+            // Nếu có rồi thì gửi file trực tiếp cho trình duyệt tải về
+            res.download(filePath, `bao_cao_du_an_${projectId}.pdf`, (err) => {
+                if (err) {
+                    console.error("Lỗi khi gửi file:", err);
+                }
+            });
+        } else {
+            // Nếu chưa có, thông báo cho người dùng biết
+            res.status(404).send("Báo cáo PDF đang được tạo hoặc chưa hoàn thành 100% các giai đoạn. Vui lòng thử lại sau!");
+        }
+    } catch (error) {
+        console.error("Lỗi tải báo cáo:", error);
+        res.status(500).send("Lỗi server");
     }
 };
