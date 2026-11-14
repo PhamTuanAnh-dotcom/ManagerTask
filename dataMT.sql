@@ -42,9 +42,3 @@ CREATE TABLE IF NOT EXISTS stages (
     submission_link VARCHAR(255), -- Link nộp sản phẩm của giai đoạn
     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
-INSERT INTO tasks (title, completed, created_at) VALUES 
-('Thiết kế cơ sở dữ liệu MySQL cho dự án TodoX', TRUE, NOW() - INTERVAL 1 DAY),
-('Xây dựng RESTful API với Node.js và Express', TRUE, NOW() - INTERVAL 3 HOUR),
-('Tích hợp bộ lọc theo thời gian và phân trang', FALSE, NOW() - INTERVAL 1 HOUR),
-('Kiểm thử kết nối giữa Frontend React và Backend', FALSE, NOW());
-drop DATABASE ManagerTask;
