@@ -7,7 +7,6 @@ export const generateProjectReport = (project, stages) => {
     
     doc.pipe(fs.createWriteStream(filePath));
 
-    // Tiêu đề báo cáo
     doc.fontSize(20).text('BAO CAO TIEN DO DU AN', { align: 'center' });
     doc.moveDown();
 

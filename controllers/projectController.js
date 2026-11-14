@@ -8,18 +8,15 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Hiển thị trang chủ (Home) của người dùng
 export const getHomePage = async (req, res) => {
     try {
         const userId = req.session.user.id;
         
-        // Lấy danh sách dự án của user kèm theo danh sách các giai đoạn
         const [projects] = await db.query(
             'SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC',
             [userId]
         );
 
-        // Lấy chi tiết giai đoạn cho từng dự án
         for (let project of projects) {
             const [stages] = await db.query(
                 'SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number ASC',
@@ -39,7 +36,6 @@ export const getHomePage = async (req, res) => {
     }
 };
 
-// Xử lý khi người dùng gửi đề bài vào Khung Chat AI
 const ai = new GoogleGenAI({});
 export const createProjectByAI = async (req, res) => {
     try {
@@ -50,7 +46,6 @@ export const createProjectByAI = async (req, res) => {
             return res.redirect('/projects');
         }
 
-        // Prompt yêu cầu AI trả về đúng định dạng JSON
         const promptPrompt = `
         Bạn là một Trưởng nhóm kỹ thuật phần mềm chuyên nghiệp. 
         Hãy phân tích đề án sau: "${promptText}".
@@ -71,25 +66,21 @@ export const createProjectByAI = async (req, res) => {
         }
         `;
 
-        // Gọi Gemini AI phân tích
         const response = await ai.models.generateContent({
             model: 'gemini-2.5-flash',
             contents: promptPrompt,
         });
 
         const rawText = response.text.trim();
-        // Làm sạch dữ liệu nếu AI lỡ trả về định dạng markdown
         const cleanJsonStr = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
         const aiResult = JSON.parse(cleanJsonStr);
 
-        // Lưu dự án vào database
         const [projectResult] = await db.query(
             'INSERT INTO projects (user_id, title, description, total_days) VALUES (?, ?, ?, ?)',
             [userId, aiResult.project_title || 'Dự án AI', promptText, aiResult.total_days || 3]
         );
         const projectId = projectResult.insertId;
 
-        // Lưu các giai đoạn AI vừa phân chia vào database
         for (const stage of aiResult.stages) {
             await db.query(
                 'INSERT INTO stages (project_id, stage_number, title, description, allocated_hours) VALUES (?, ?, ?, ?, ?)',
@@ -104,18 +95,15 @@ export const createProjectByAI = async (req, res) => {
     }
 };
 
-// Hàm tạo file PDF báo cáo tiến độ
 const generateProjectPDF = async (projectId) => {
     try {
-        // Lấy thông tin dự án
         const [projects] = await db.query('SELECT * FROM projects WHERE id = ?', [projectId]);
         if (projects.length === 0) return;
         const project = projects[0];
 
-        // Lấy danh sách các giai đoạn
         const [stages] = await db.query('SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number ASC', [projectId]);
 
-        // Tạo tài liệu PDF
+        
         const doc = new PDFDocument({ margin: 50 });
         const reportDir = path.join(__dirname, '../public/reports');
         if (!fs.existsSync(reportDir)) {
@@ -127,7 +115,7 @@ const generateProjectPDF = async (projectId) => {
         const writeStream = fs.createWriteStream(filePath);
         doc.pipe(writeStream);
 
-        // Thiết kế nội dung PDF
+      
         doc.fontSize(20).text('BAO CAO TIEN DO DU AN QUAN LY', { align: 'center' });
         doc.moveDown();
 
@@ -149,20 +137,17 @@ const generateProjectPDF = async (projectId) => {
 
         doc.end();
 
-        // Cập nhật trạng thái dự án thành 'completed'
         await db.query('UPDATE projects SET status = "completed" WHERE id = ?', [projectId]);
     } catch (error) {
         console.error('Lỗi khi tạo file PDF báo cáo:', error);
     }
 };
 
-// Cập nhật trạng thái / nộp sản phẩm cho từng giai đoạn
 export const updateStageStatus = async (req, res) => {
     try {
         const { stageId } = req.params;
         const { submission_link } = req.body;
 
-        // 1. Cập nhật giai đoạn này thành completed
         await db.query(
             'UPDATE stages SET status = "completed", submission_link = ? WHERE id = ?',
             [submission_link || 'Đã nộp sản phẩm', stageId]

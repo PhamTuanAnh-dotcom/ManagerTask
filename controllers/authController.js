@@ -1,7 +1,6 @@
 import db from '../config/db.js';
 import bcrypt from 'bcryptjs';
 
-// Hiển thị trang Đăng nhập / Đăng ký chung (Index)
 export const getLoginPage = (req, res) => {
     if (req.session.user) {
         return res.redirect('/projects'); // Đã đăng nhập thì chuyển hướng vào trong hệ thống
@@ -9,7 +8,6 @@ export const getLoginPage = (req, res) => {
     res.render('index', { error: null });
 };
 
-// Xử lý Đăng ký
 export const register = async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -17,13 +15,11 @@ export const register = async (req, res) => {
             return res.render('index', { error: 'Vui lòng nhập đầy đủ thông tin!' });
         }
 
-        // Kiểm tra tài khoản đã tồn tại chưa
         const [existing] = await db.query('SELECT * FROM users WHERE username = ?', [username]);
         if (existing.length > 0) {
             return res.render('index', { error: 'Tên đăng nhập đã tồn tại!' });
         }
 
-        // Mã hóa mật khẩu
         const hashedPassword = await bcrypt.hash(password, 10);
 
         await db.query('INSERT INTO users (username, password) VALUES (?, ?)', [username, hashedPassword]);
@@ -34,7 +30,6 @@ export const register = async (req, res) => {
     }
 };
 
-// Xử lý Đăng nhập
 export const login = async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -51,7 +46,6 @@ export const login = async (req, res) => {
             return res.render('index', { error: 'Mật khẩu không chính xác!' });
         }
 
-        // Lưu thông tin vào session
         req.session.user = { id: user.id, username: user.username };
         res.redirect('/projects');
     } catch (error) {
@@ -60,7 +54,6 @@ export const login = async (req, res) => {
     }
 };
 
-// Đăng xuất
 export const logout = (req, res) => {
     req.session.destroy(() => {
         res.redirect('/auth/login');
