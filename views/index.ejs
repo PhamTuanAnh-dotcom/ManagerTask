@@ -2,50 +2,83 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>TodoX - Express Views + MySQL</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đăng nhập & Đăng ký - ManagerTask</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-100 min-h-screen py-10 px-4">
-    <div class="max-w-xl mx-auto bg-white p-6 rounded-xl shadow-md space-y-6">
-        <h1 class="text-2xl font-bold text-center text-indigo-600">TodoX (Express Views + MySQL)</h1>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center px-4">
+    <div class="max-w-md w-full bg-slate-800 p-8 rounded-2xl shadow-xl border border-slate-700 space-y-6">
+        
+        <!-- Tiêu đề -->
+        <div class="text-center space-y-1">
+            <h1 class="text-2xl font-bold tracking-tight text-white">ManagerTask AI</h1>
+            <p class="text-xs text-slate-400">Hệ thống quản lý dự án thông minh cho Trưởng nhóm</p>
+        </div>
 
-        <!-- Form thêm mới -->
-        <form action="/tasks" method="POST" class="flex gap-2">
-            <input type="text" name="title" required placeholder="Nhập công việc mới..." 
-                   class="flex-1 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-            <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700">
-                Thêm
+        <!-- Thông báo lỗi / thành công nếu có -->
+        <% if (locals.error && error) { %>
+            <div class="bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs p-3 rounded-xl text-center">
+                <%= error %>
+            </div>
+        <% } %>
+
+        <!-- Tab chuyển đổi Đăng nhập / Đăng ký -->
+        <div class="flex bg-slate-900 p-1 rounded-xl text-sm font-medium">
+            <button onclick="switchTab('login')" id="btn-login" class="flex-1 py-2 rounded-lg bg-indigo-600 text-white transition-all">Đăng nhập</button>
+            <button onclick="switchTab('register')" id="btn-register" class="flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition-all">Đăng ký</button>
+        </div>
+
+        <!-- Form Đăng nhập -->
+        <form id="form-login" action="/auth/login" method="POST" class="space-y-4">
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Tên đăng nhập</label>
+                <input type="text" name="username" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Mật khẩu</label>
+                <input type="password" name="password" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white">
+            </div>
+            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg shadow-indigo-600/30">
+                Đăng nhập hệ thống
             </button>
         </form>
 
-        <!-- Bộ lọc -->
-        <div class="flex gap-2 text-sm">
-            <a href="/?status=all" class="px-3 py-1 rounded <%= status === 'all' ? 'bg-indigo-600 text-white' : 'bg-slate-200' %>">Tất cả</a>
-            <a href="/?status=active" class="px-3 py-1 rounded <%= status === 'active' ? 'bg-indigo-600 text-white' : 'bg-slate-200' %>">Đang làm</a>
-            <a href="/?status=completed" class="px-3 py-1 rounded <%= status === 'completed' ? 'bg-indigo-600 text-white' : 'bg-slate-200' %>">Hoàn thành</a>
-        </div>
+        <!-- Form Đăng ký -->
+        <form id="form-register" action="/auth/register" method="POST" class="space-y-4 hidden">
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Tên đăng nhập mới</label>
+                <input type="text" name="username" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Mật khẩu</label>
+                <input type="password" name="password" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white">
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg shadow-emerald-600/30">
+                Tạo tài khoản
+            </button>
+        </form>
 
-        <!-- Danh sách công việc -->
-        <ul class="divide-y">
-            <% tasks.forEach(task => { %>
-                <li class="py-3 flex items-center justify-between">
-                    <form action="/tasks/<%= task.id %>/toggle" method="POST" class="flex items-center gap-3">
-                        <button type="submit" class="text-left flex items-center gap-2">
-                            <span class="w-5 h-5 inline-flex items-center justify-center border rounded <%= task.completed ? 'bg-emerald-500 text-white border-emerald-500' : 'border-slate-400' %>">
-                                <%= task.completed ? '✓' : '' %>
-                            </span>
-                            <span class="<%= task.completed ? 'line-through text-slate-400' : 'text-slate-800' %>">
-                                <%= task.title %>
-                            </span>
-                        </button>
-                    </form>
-
-                    <form action="/tasks/<%= task.id %>/delete" method="POST">
-                        <button type="submit" class="text-rose-500 hover:underline text-sm">Xóa</button>
-                    </form>
-                </li>
-            <% }) %>
-        </ul>
     </div>
+
+    <script>
+        function switchTab(tab) {
+            const loginForm = document.getElementById('form-login');
+            const registerForm = document.getElementById('form-register');
+            const loginBtn = document.getElementById('btn-login');
+            const registerBtn = document.getElementById('btn-register');
+
+            if (tab === 'login') {
+                loginForm.classList.remove('hidden');
+                registerForm.classList.add('hidden');
+                loginBtn.className = "flex-1 py-2 rounded-lg bg-indigo-600 text-white transition-all";
+                registerBtn.className = "flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition-all";
+            } else {
+                registerForm.classList.remove('hidden');
+                loginForm.classList.add('hidden');
+                registerBtn.className = "flex-1 py-2 rounded-lg bg-emerald-600 text-white transition-all";
+                loginBtn.className = "flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition-all";
+            }
+        }
+    </script>
 </body>
 </html>

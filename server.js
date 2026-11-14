@@ -1,51 +1,36 @@
 import express from 'express';
+import session from 'express-session';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import db from './config/db.js';
+import authRoutes from './routes/authRoutes.js';
+import taskRoutes from './routes/taskRoutes.js';
 
 dotenv.config();
 const app = express();
+const PORT = process.env.PORT || 5000;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Cấu hình thư mục views sử dụng EJS
+// Cấu hình View Engine
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+// Middleware
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 
-// Trang chủ: Lấy dữ liệu MySQL và render ra views/index.ejs
-app.get('/', async (req, res) => {
-    const { status = 'all' } = req.query;
-    let query = 'SELECT * FROM tasks';
-    if (status === 'active') query += ' WHERE completed = FALSE';
-    if (status === 'completed') query += ' WHERE completed = TRUE';
-    query += ' ORDER BY created_at DESC';
+// Cấu hình Session quản lý đăng nhập
+app.use(session({
+    secret: 'managertask_secret_key',
+    resave: false,
+    saveUninitialized: false,
+    cookie: { maxAge: 24 * 60 * 60 * 1000 } // Phiên kéo dài 1 ngày
+}));
 
-    const [tasks] = await db.query(query);
-    res.render('index', { tasks, status });
+// Routes
+app.use('/auth', authRoutes);
+app.use('/', taskRoutes);
+
+app.listen(PORT, () => {
+    console.log(`🚀 Hệ thống đang chạy tại: http://localhost:${PORT}`);
 });
-
-// Thêm công việc
-app.post('/tasks', async (req, res) => {
-    const { title } = req.body;
-    if (title?.trim()) {
-        await db.query('INSERT INTO tasks (title) VALUES (?)', [title.trim()]);
-    }
-    res.redirect('/');
-});
-
-// Đổi trạng thái hoàn thành
-app.post('/tasks/:id/toggle', async (req, res) => {
-    await db.query('UPDATE tasks SET completed = NOT completed WHERE id = ?', [req.params.id]);
-    res.redirect('/');
-});
-
-// Xóa công việc
-app.post('/tasks/:id/delete', async (req, res) => {
-    await db.query('DELETE FROM tasks WHERE id = ?', [req.params.id]);
-    res.redirect('/');
-});
-
-app.listen(5000, () => console.log('🚀 Chạy tại http://localhost:5000'));
