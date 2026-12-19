@@ -1,0 +1,19 @@
+<div class="sub stack task-field">
+  <div class="row between"><strong>Công việc</strong><button type="button" class="danger remove-task">Xóa task</button></div>
+  <% if (task.id) { %><input type="hidden" data-field="id" value="<%= task.id %>"><% } %>
+  <div><label>Tên công việc</label><input data-field="title" value="<%= task.title || '' %>" maxlength="255" required></div>
+  <div><label>Mô tả</label><textarea data-field="description" rows="2"><%= task.description || '' %></textarea></div>
+  <div class="grid">
+    <div><label>Deadline</label><input type="date" data-field="deadline" value="<%= task.deadline || defaultDeadline %>" required></div>
+    <div><label>Ưu tiên</label><select data-field="priority">
+      <% for (const [key, label] of Object.entries({low:'Thấp',medium:'Trung bình',high:'Cao',urgent:'Khẩn cấp'})) { %>
+      <option value="<%= key %>" <%= (task.priority || 'medium') === key ? 'selected' : '' %>><%= label %></option>
+      <% } %>
+    </select></div>
+    <div><label>Người phụ trách</label><select data-field="assignee_id" class="assignee" data-selected="<%= task.assignee_id || '' %>">
+      <option value="">Chưa phân công</option>
+      <% for (const member of members) { %><option value="<%= member.id %>" <%= String(task.assignee_id) === String(member.id) ? 'selected' : '' %>><%= member.username %></option><% } %>
+    </select></div>
+  </div>
+  <% if (task.status) { %><p class="muted">Tiến độ hiện tại · <%= task.progress %>%</p><% } %>
+</div>

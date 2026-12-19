@@ -1,0 +1,74 @@
+<%- include('partials/header', { title: project ? 'Chỉnh sửa dự án' : 'Tạo dự án', user }) %>
+<% const today = new Date().toISOString().slice(0,10); const defaultDeadline = project?.end_date || new Date(Date.now()+7*86400000).toISOString().slice(0,10); %>
+<section class="card">
+  <h2><%= project ? 'Chỉnh sửa dự án' : 'Tạo dự án thủ công' %></h2>
+  <p class="muted">Quản lý giai đoạn, công việc và phân công. Thay đổi được áp dụng khi lưu.</p>
+  <form id="plan-form" method="post" action="<%= project ? '/projects/' + project.id + '/edit' : '/projects' %>" class="stack">
+    <div><label for="title">Tên dự án</label><input id="title" name="title" value="<%= project?.title || '' %>" maxlength="255" required></div>
+    <div><label for="description">Mô tả dự án</label><textarea id="description" name="description" rows="3"><%= project?.description || '' %></textarea></div>
+    <div class="grid">
+      <div><label for="start">Ngày bắt đầu</label><input id="start" type="date" name="start_date" value="<%= project?.start_date || today %>" required></div>
+      <div><label for="end">Deadline dự án</label><input id="end" type="date" name="end_date" value="<%= defaultDeadline %>" required></div>
+    </div>
+    <% if (!project) { %>
+    <div><label for="team">Nhóm dự án</label><select id="team" name="team_id">
+      <option value="" data-members="<%= JSON.stringify(members) %>">Cá nhân</option>
+      <% for (const team of teams) { %><option value="<%= team.id %>" data-members="<%= JSON.stringify(team.members) %>"><%= team.name %></option><% } %>
+    </select></div>
+    <% } %>
+    <h3>Giai đoạn và công việc</h3>
+    <div id="stages">
+      <% for (const stage of (stages.length ? stages : [{}])) { %><%- include('partials/stage-field', { stage, members, defaultDeadline }) %><% } %>
+    </div>
+    <div class="row"><button type="button" id="add-stage" class="secondary">Thêm giai đoạn</button>
+      <button type="submit">Lưu dự án</button><a class="button secondary" href="/projects">Quay lại</a></div>
+  </form>
+</section>
+<template id="stage-template"><%- include('partials/stage-field', { stage: {}, members, defaultDeadline }) %></template>
+<template id="task-template"><%- include('partials/task-field', { task: {}, members, defaultDeadline }) %></template>
+<script>
+const form = document.getElementById('plan-form'), container = document.getElementById('stages'), team = document.getElementById('team');
+function numberFields() {
+  [...container.children].forEach((stage, i) => {
+    stage.querySelector('.stage-number').textContent = i+1;
+    [...stage.querySelectorAll('[data-field]')].forEach(input => {
+      if (!input.closest('.task-field')) input.name = 'stages['+i+']['+input.dataset.field+']';
+    });
+    [...stage.querySelectorAll('.task-field')].forEach((task,j) => {
+      task.querySelectorAll('[data-field]').forEach(input => input.name = 'stages['+i+'][tasks]['+j+']['+input.dataset.field+']');
+    });
+  });
+}
+function updateMembers() {
+  if (!team) return;
+  const members = JSON.parse(team.selectedOptions[0].dataset.members || '[]');
+  container.querySelectorAll('.assignee').forEach(select => {
+    const previous = select.value;
+    select.replaceChildren(new Option('Chưa phân công',''));
+    members.forEach(m => select.add(new Option(m.username, m.id)));
+    select.value = members.some(m => String(m.id) === previous) ? previous : '';
+  });
+}
+document.getElementById('add-stage').onclick = () => {
+  if (container.children.length >= 100) return;
+  container.append(document.getElementById('stage-template').content.cloneNode(true));
+  numberFields(); updateMembers();
+};
+container.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const stage = button.closest('.stage-field');
+  if (button.classList.contains('add-task')) {
+    stage.querySelector('.tasks').append(document.getElementById('task-template').content.cloneNode(true));
+    numberFields(); updateMembers();
+  } else if (button.classList.contains('remove-task') && confirm('Xóa công việc khi lưu?')) {
+    button.closest('.task-field').remove(); numberFields();
+  } else if (button.classList.contains('remove-stage') && confirm('Xóa giai đoạn và toàn bộ công việc bên trong khi lưu?')) {
+    stage.remove(); numberFields();
+  }
+});
+if (team) team.addEventListener('change', updateMembers);
+numberFields(); updateMembers();
+form.addEventListener('submit', numberFields);
+</script>
+<%- include('partials/footer') %>

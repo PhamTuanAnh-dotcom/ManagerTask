@@ -1,225 +1,101 @@
-import db from '../config/db.js';
-import { GoogleGenAI } from '@google/genai';
-import PDFDocument from 'pdfkit';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import db from "../config/db.js";
+import { GoogleGenAI } from "@google/genai";
+import PDFDocument from "pdfkit";
+import fs from "node:fs";
+import { action, fail, flash, editableProject, visibleProject, teamUsers } from "../utils/access.js";
+import { savePlan } from "../utils/projectPlan.js";
+import { summarize } from "../utils/workProgress.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-export const getHomePage = async (req, res) => {
+export const getHomePage = action(async (req, res) => {
+  const userId = req.session.user.id;
+  const [teams] = await db.query("SELECT t.*, u.username AS leader_name FROM teams t JOIN users u ON u.id = t.leader_id WHERE t.leader_id = ? OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = t.id AND m.user_id = ?) ORDER BY t.id DESC", [userId, userId]);
+  for (const team of teams) team.members = await teamUsers(team.id);
+  const [projects] = await db.query("SELECT p.*, t.name AS team_name, t.leader_id FROM projects p LEFT JOIN teams t ON t.id = p.team_id WHERE (p.team_id IS NULL AND p.user_id = ?) OR t.leader_id = ? OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = p.team_id AND m.user_id = ?) ORDER BY p.created_at DESC", [userId, userId, userId]);
+  for (const project of projects) {
+    const [stages] = await db.query("SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number, id", [project.id]);
+    const [tasks] = await db.query("SELECT q.*, u.username AS assignee_name FROM project_tasks q JOIN stages s ON s.id = q.stage_id LEFT JOIN users u ON u.id = q.assignee_id WHERE s.project_id = ? ORDER BY q.position_number, q.id", [project.id]);
+    for (const stage of stages) stage.tasks = tasks.filter(t => t.stage_id === stage.id);
+    project.stages = stages;
+    project.canEdit = project.team_id ? project.leader_id === userId : project.user_id === userId;
+    summarize(project);
+  }
+  const notice = req.session.notice;
+  delete req.session.notice;
+  res.render("home", { user: req.session.user, projects, teams, notice });
+});
+export const createProject = action(async (req, res) => {
+  await savePlan(req, null, req.body);
+  flash(req, "Đã tạo dự án."); res.redirect("/projects");
+});
+export const editProject = action(async (req, res) => {
+  await savePlan(req, req.params.projectId, req.body);
+  flash(req, "Đã lưu dự án."); res.redirect("/projects");
+});
+export const getEditPage = action(async (req, res) => {
+  const project = await editableProject(req.params.projectId, req.session.user.id);
+  const [stages] = await db.query("SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number, id", [project.id]);
+  for (const stage of stages) {
+    const [tasks] = await db.query("SELECT * FROM project_tasks WHERE stage_id = ? ORDER BY position_number, id", [stage.id]);
+    stage.tasks = tasks;
+  }
+  const members = project.team_id ? await teamUsers(project.team_id) : [req.session.user];
+  res.render("project-form", { project, stages, members, teams: [], user: req.session.user });
+});
+export const getNewPage = action(async (req, res) => {
+  const [teams] = await db.query("SELECT * FROM teams WHERE leader_id = ? ORDER BY name", [req.session.user.id]);
+  for (const team of teams) team.members = await teamUsers(team.id);
+  res.render("project-form", { project: null, stages: [], members: [req.session.user], teams, user: req.session.user });
+});
+export const createProjectByAI = action(async (req, res) => {
+  const promptText = String(req.body.promptText || "").trim();
+  if (!promptText) fail("Vui lòng nhập đề bài.");
+  if (req.body.team_id) {
+    const [rows] = await db.query("SELECT id FROM teams WHERE id = ? AND leader_id = ?", [req.body.team_id, req.session.user.id]);
+    if (!rows.length) fail("Chỉ trưởng nhóm được tạo dự án cho nhóm.");
+  }
+  const ai = new GoogleGenAI({});
+  const prompt = "Lập kế hoạch dự án tiếng Việt cho đề bài: " + promptText +
+    ". Trả JSON với project_title, start_date, end_date (YYYY-MM-DD), total_days, stages là mảng gồm title, description, allocated_hours (số nguyên dương), deadline (YYYY-MM-DD), tasks là mảng gồm title, description, deadline (YYYY-MM-DD), priority (low, medium, high, urgent). Ngày hiện tại là " + new Date().toISOString().slice(0,10) + ".";
+  let response;
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-        const userId = req.session.user.id;
-        
-        const [projects] = await db.query(
-            'SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC',
-            [userId]
-        );
-
-        for (let project of projects) {
-            const [stages] = await db.query(
-                'SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number ASC',
-                [project.id]
-            );
-            project.stages = stages;
-        }
-
-        res.render('home', { 
-            user: req.session.user, 
-            projects, 
-            error: null 
-        });
+      response = await ai.models.generateContent({ model: "gemini-3.5-flash-lite", contents: prompt, config: { responseMimeType: "application/json" } });
+      break;
     } catch (error) {
-        console.error('Lỗi tải trang chủ:', error);
-        res.status(500).send('Lỗi Server');
+      if (attempt === 2 || ![429, 503].includes(Number(error.status))) throw error;
+      await new Promise(resolve => setTimeout(resolve, 2000));
     }
-};
-
-const ai = new GoogleGenAI({});
-export const createProjectByAI = async (req, res) => {
-    try {
-        const userId = req.session.user.id;
-        const { promptText } = req.body; 
-
-        if (!promptText || promptText.trim() === '') {
-            return res.redirect('/projects');
-        }
-
-        const promptPrompt = `
-        Bạn là một Trưởng nhóm kỹ thuật phần mềm chuyên nghiệp. 
-        Hãy phân tích đề án sau: "${promptText}".
-        Hãy lập kế hoạch chia nhỏ dự án thành các giai đoạn thực tế. 
-        Mỗi giai đoạn cần có số giờ phân bổ (tính dựa trên công suất 8 giờ/ngày).
-        BẮT BUỘC trả về kết quả dưới dạng JSON thuần túy (không có markdown code block như \`\`\`json) với cấu trúc sau:
-        {
-          "project_title": "Tên ngắn gọn của dự án",
-          "total_days": <tổng số ngày số nguyên>,
-          "stages": [
-            {
-              "number": 1,
-              "title": "Tên giai đoạn",
-              "allocated_hours": <số giờ số nguyên, bội số của 8 hoặc linh hoạt>,
-              "description": "Mô tả chi tiết công việc cần làm"
-            }
-          ]
-        }
-        `;
-        console.log("Đang gửi yêu cầu cho AI...");
-        let response;
-        let retries = 3;
-        // Cơ chế retry khi gặp lỗi quá tải 503 từ Google
-        while (retries > 0) {
-            try {
-                response = await ai.models.generateContent({
-                    model: 'gemini-3.5-flash-lite',
-                    contents: promptPrompt,
-                });
-                break; // Nếu thành công thì thoát vòng lặp
-            } catch (apiError) {
-                retries--;
-                console.warn(`⚠️ AI quá tải hoặc lỗi mạng, đang thử lại (${3 - retries}/3)...`);
-                if (retries === 0) throw apiError; // Hết lượt thì ném lỗi ra ngoài
-                await new Promise(resolve => setTimeout(resolve, 2000)); // Đợi 2 giây rồi thử tiếp
-            }
-        }
-        
-        console.log("AI đã phản hồi xong!");
-        
-        const rawText = response.text.trim();
-        const cleanJsonStr = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
-        const aiResult = JSON.parse(cleanJsonStr);
-
-        const [projectResult] = await db.query(
-            'INSERT INTO projects (user_id, title, description, total_days) VALUES (?, ?, ?, ?)',
-            [userId, aiResult.project_title || 'Dự án AI', promptText, aiResult.total_days || 3]
-        );
-        const projectId = projectResult.insertId;
-
-        for (const stage of aiResult.stages) {
-            await db.query(
-                'INSERT INTO stages (project_id, stage_number, title, description, allocated_hours) VALUES (?, ?, ?, ?, ?)',
-                [projectId, stage.number, stage.title, stage.description, stage.allocated_hours]
-            );
-        }
-
-        res.redirect('/projects');
-    } catch (error) {
-        console.error('Lỗi AI phân tích thực tế:', error);
-        res.redirect('/projects');
-    }
-};
-
-const generateProjectPDF = async (projectId) => {
-    return new Promise(async (resolve, reject) => {
-        try {
-            const [projects] = await db.query('SELECT * FROM projects WHERE id = ?', [projectId]);
-            if (projects.length === 0) return resolve();
-            const project = projects[0];
-
-            const [stages] = await db.query('SELECT * FROM stages WHERE project_id = ? ORDER BY stage_number ASC', [projectId]);
-            
-            const reportDir = path.join(__dirname, '../public/reports');
-            if (!fs.existsSync(reportDir)) {
-                fs.mkdirSync(reportDir, { recursive: true });
-            }
-
-            const fileName = `bao_cao_du_an_${project.id}.pdf`;
-            const filePath = path.join(reportDir, fileName);
-
-            const doc = new PDFDocument({ margin: 50 });
-            const writeStream = fs.createWriteStream(filePath);
-            doc.pipe(writeStream);
-
-            doc.fontSize(20).text('BAO CAO TIEN DO DU AN QUAN LY', { align: 'center' });
-            doc.moveDown();
-
-            doc.fontSize(14).text(`Ten du an: ${project.title}`);
-            doc.text(`Tong thoi gian thuc hien: ${project.total_days} ngay (${project.total_days * 8} gio)`);
-            doc.text(`Trang thai: HOAN THANH 100%`);
-            doc.moveDown();
-
-            doc.fontSize(16).text('Chi tiet cac giai doan da thuc hien:');
-            doc.moveDown(0.5);
-
-            stages.forEach((stage) => {
-                doc.fontSize(12).text(`- Giai đoạn ${stage.stage_number}: ${stage.title}`);
-                doc.text(`  So gio phan bo: ${stage.allocated_hours} gio`);
-                doc.text(`  Mo ta: ${stage.description}`);
-                doc.text(`  Link san pham: ${stage.submission_link || 'N/A'}`);
-                doc.moveDown(0.5);
-            });
-
-            doc.end();
-
-            // Đợi ghi xong file vào ổ cứng rồi mới update DB
-            writeStream.on('finish', async () => {
-                await db.query('UPDATE projects SET status = "completed" WHERE id = ?', [projectId]);
-                console.log(`Đã tạo thành công file PDF tại: ${filePath}`);
-                resolve();
-            });
-
-            writeStream.on('error', (err) => {
-                console.error('Lỗi khi ghi stream PDF:', err);
-                reject(err);
-            });
-
-        } catch (error) {
-            console.error('Lỗi khi tạo file PDF báo cáo:', error);
-            reject(error);
-        }
-    });
-};
-
-export const updateStageStatus = async (req, res) => {
-    try {
-        const { stageId } = req.params;
-        const { submission_link } = req.body;
-
-        await db.query(
-            'UPDATE stages SET status = "completed", submission_link = ? WHERE id = ?',
-            [submission_link || 'Đã nộp sản phẩm', stageId]
-        );
-
-        const [stages] = await db.query('SELECT project_id FROM stages WHERE id = ?', [stageId]);
-        if (stages.length > 0) {
-            const projectId = stages[0].project_id;
-
-            const [pendingStages] = await db.query(
-                'SELECT * FROM stages WHERE project_id = ? AND status != "completed"',
-                [projectId]
-            );
-
-            if (pendingStages.length === 0) {
-                await generateProjectPDF(projectId);
-            }
-        }
-
-        res.redirect('/projects');
-    } catch (error) {
-        console.error('Lỗi cập nhật giai đoạn:', error);
-        res.redirect('/projects');
-    }
-};
+  }
+  const result = JSON.parse(response.text.replace(/^```(?:json)?\s*|\s*```$/g, "").trim());
+  const today = new Date().toISOString().slice(0,10);
+  const start = result.start_date || today;
+  const hours = (result.stages || []).reduce((sum, s) => sum + (Number(s.allocated_hours) || 0), 0);
+  const end = result.end_date || new Date(Date.parse(start) + (Math.max(1, Number(result.total_days) || Math.ceil(hours / 8) || 1)-1)*86400000).toISOString().slice(0,10);
+  const stages = (result.stages || []).map(s => ({ ...s, tasks: (s.tasks?.length ? s.tasks : [{ title: s.title, description: s.description, priority: "medium" }]).map(t => ({ ...t, deadline: t.deadline || s.deadline || end })) }));
+  await savePlan(req, null, { title: result.project_title || "Dự án AI", description: promptText, start_date: start, end_date: end, stages, team_id: req.body.team_id });
+  flash(req, "Đã tạo dự án AI. Bạn có thể chỉnh sửa toàn bộ kế hoạch."); res.redirect("/projects");
+});
 export const downloadProjectPDF = async (req, res) => {
-    try {
-        const { projectId } = req.params;
-        const filePath = path.join(__dirname, `../public/reports/bao_cao_du_an_${projectId}.pdf`);
-
-        // Kiểm tra xem file PDF đã tồn tại trên ổ cứng chưa
-        if (fs.existsSync(filePath)) {
-            // Nếu có rồi thì gửi file trực tiếp cho trình duyệt tải về
-            res.download(filePath, `bao_cao_du_an_${projectId}.pdf`, (err) => {
-                if (err) {
-                    console.error("Lỗi khi gửi file:", err);
-                }
-            });
-        } else {
-            // Nếu chưa có, thông báo cho người dùng biết
-            res.status(404).send("Báo cáo PDF đang được tạo hoặc chưa hoàn thành 100% các giai đoạn. Vui lòng thử lại sau!");
-        }
-    } catch (error) {
-        console.error("Lỗi tải báo cáo:", error);
-        res.status(500).send("Lỗi server");
+  try {
+    const project = await visibleProject(req.params.projectId, req.session.user.id);
+    if (!project) return res.status(404).send("Không tìm thấy dự án.");
+    if (project.status !== "completed") return res.status(409).send("Dự án chưa hoàn thành.");
+    const [tasks] = await db.query("SELECT q.*, s.title AS stage_title, u.username AS assignee_name FROM project_tasks q JOIN stages s ON s.id = q.stage_id LEFT JOIN users u ON u.id = q.assignee_id WHERE s.project_id = ? ORDER BY s.stage_number, q.position_number", [project.id]);
+    const doc = new PDFDocument({ margin: 45 });
+    res.attachment("bao_cao_du_an_" + project.id + ".pdf"); doc.pipe(res);
+    const font = ["C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].find(p => fs.existsSync(p));
+    if (font) doc.font(font);
+    const display = s => font ? String(s || "") : String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+    doc.fontSize(19).text(display("Báo cáo dự án"));
+    doc.moveDown().fontSize(13).text(display(project.title));
+    for (const t of tasks) {
+      doc.moveDown().fontSize(12).text(display(t.stage_title + " · " + t.title));
+      doc.fontSize(10).text(display("Phụ trách: " + (t.assignee_name || "Chưa phân công")));
+      doc.text(display(t.description)); doc.text(display(t.submission_link));
     }
+    doc.end();
+  } catch (error) {
+    console.error("Lỗi tải báo cáo:", error.message);
+    if (!res.headersSent) res.status(500).send("Lỗi tạo báo cáo."); else res.end();
+  }
 };

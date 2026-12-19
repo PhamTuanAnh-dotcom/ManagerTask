@@ -28,7 +28,7 @@
         <!-- Form Đăng nhập -->
         <form id="form-login" action="/auth/login" method="POST" class="space-y-4">
             <div>
-                <label class="block text-xs font-medium text-slate-300 mb-1">Tên đăng nhập</label>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Tên đăng nhập hoặc email</label>
                 <input type="text" name="username" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white">
             </div>
             <div>
@@ -45,6 +45,10 @@
             <div>
                 <label class="block text-xs font-medium text-slate-300 mb-1">Tên đăng nhập mới</label>
                 <input type="text" name="username" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1">Email (tùy chọn)</label>
+                <input type="email" name="email" maxlength="254" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-white">
             </div>
             <div>
                 <label class="block text-xs font-medium text-slate-300 mb-1">Mật khẩu</label>
@@ -76,6 +80,7 @@
                 loginBtn.className = "flex-1 py-2 rounded-lg text-slate-400 hover:text-white transition-all";
             }
         }
+        <% if (typeof tab !== 'undefined' && tab === 'register') { %>switchTab('register');<% } %>
     </script>
 </body>
 </html>

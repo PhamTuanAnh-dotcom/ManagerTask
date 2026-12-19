@@ -1,115 +1,120 @@
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Trang chủ - Quản lý Dự án AI</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="bg-slate-900 text-slate-100 min-h-screen pb-12">
-    
-    <!-- Navbar -->
-    <nav class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex justify-between items-center">
-        <h1 class="text-xl font-bold text-indigo-400">ManagerTask AI Dashboard</h1>
-        <div class="flex items-center gap-4 text-sm">
-            <span class="text-slate-300">Xin chào, <b class="text-white"><%= user.username %></b></span>
-            <a href="/auth/logout" class="bg-rose-600/20 text-rose-400 hover:bg-rose-600 hover:text-white px-3 py-1.5 rounded-lg transition-all">Đăng xuất</a>
-        </div>
-    </nav>
-
-    <div class="max-w-4xl mx-auto px-4 mt-8 space-y-8">
-
-        <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-xl space-y-4">
-            <div class="flex items-center gap-2">
-                <span class="p-2 bg-indigo-600/20 text-indigo-400 rounded-lg">🤖</span>
-                <div>
-                    <h2 class="text-lg font-bold text-white">Trợ lý AI Phân tích Đề án</h2>
-                    <p class="text-xs text-slate-400">Nhập đề bài, thời gian dự kiến và yêu cầu. AI sẽ tự động lập chiến lược và chia nhỏ giai đoạn (chuẩn 8 giờ/ngày).</p>
-                </div>
-            </div>
-
-            <form action="/projects/ai-create" method="POST" class="space-y-3">
-                <textarea name="promptText" rows="3" required placeholder="Ví dụ: Xây dựng ứng dụng quản lý kho hàng trong 4 ngày. Yêu cầu có đăng nhập, quản lý sản phẩm và xuất file báo cáo..." 
-                          class="w-full p-4 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500"></textarea>
-                <div class="flex justify-end">
-                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-2">
-                        <span>✨ Phân tích & Tạo Giai Đoạn</span>
-                    </button>
-                </div>
-            </form>
-        </div>
-
-        <div class="space-y-6">
-            <h2 class="text-xl font-bold text-white border-b border-slate-800 pb-2">Danh sách Dự án của bạn</h2>
-
-            <% if (projects.length === 0) { %>
-                <div class="text-center py-12 bg-slate-800/50 rounded-2xl border border-slate-800 text-slate-400 text-sm">
-                    Chưa có dự án nào. Hãy dùng khung Chat AI ở trên để bắt đầu!
-                </div>
-            <% } else { %>
-                <% projects.forEach(project => { %>
-                    <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-lg space-y-4">
-                        <div class="flex justify-between items-start">
-                            <div>
-                                <h3 class="text-lg font-bold text-white"><%= project.title %></h3>
-                                <p class="text-xs text-slate-400 mt-1">Đề bài: <%= project.description %></p>
-                            </div>
-                            <span class="px-3 py-1 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 rounded-full text-xs font-medium">
-                                Tổng thời gian: <%= project.total_days %> ngày (<%= project.total_days * 8 %> giờ)
-                            </span>
-                        </div>
-
-                        <div class="space-y-3 pt-2">
-                            <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Chi tiết các giai đoạn thực hiện:</h4>
-                            
-                            <div class="grid grid-cols-1 gap-3">
-                                <% project.stages.forEach(stage => { %>
-                                    <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/60 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                                        <div class="space-y-1">
-                                            <div class="flex items-center gap-2">
-                                                <span class="w-6 h-6 rounded-full bg-slate-800 text-indigo-400 text-xs font-bold flex items-center justify-center border border-slate-700"><%= stage.stage_number %></span>
-                                                <h5 class="text-sm font-semibold text-white"><%= stage.title %></h5>
-                                                <span class="text-xs text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded">⏱️ <%= stage.allocated_hours %> giờ</span>
-                                            </div>
-                                            <p class="text-xs text-slate-400 pl-8"><%= stage.description %></p>
-                                        </div>
-
-                                        <div>
-                                            <% if (stage.status === 'completed') { %>
-                                                <span class="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-lg text-xs font-medium flex items-center gap-1">
-                                                    ✓ Đã hoàn thành
-                                                </span>
-                                            <% } else { %>
-                                                <form action="/stages/<%= stage.id %>/complete" method="POST" class="flex items-center gap-2">
-                                                    <input type="text" name="submission_link" placeholder="Link sản phẩm (GitHub/Demo)..." class="px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 w-48">
-                                                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-all">
-                                                        Nộp & Hoàn thành
-                                                    </button>
-                                                </form>
-                                            <% } %>
-                                        </div>
-                                    </div>
-                                <% }) %>
-                            </div>
-                        </div>
-
-                        <div class="flex justify-between items-center mt-4 pt-4 border-t border-slate-700/60">
-                            <span class="text-xs px-3 py-1 rounded-full font-medium 
-                                <%= project.status === 'completed' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20' %>">
-                                Trạng thái: <%= project.status === 'completed' ? 'Đã hoàn thành toàn bộ dự án' : 'Đang trong tiến trình' %>
-                            </span>
-
-                            <% if (project.status === 'completed') { %>
-                                <a href="/projects/download-report/<%= project.id %>" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 shadow-lg shadow-indigo-600/30">
-                                        📥 Tải Báo Cáo PDF
-                                </a>
-                            <% } %>
-                        </div>
-                    </div>
-                <% }) %>
-            <% } %>
-        </div>
-
+<%- include('partials/header', { title: 'Quản lý dự án', user }) %>
+<% const statusLabels = {todo:'To Do',in_progress:'In Progress',review:'Review',completed:'Completed'}; const priorityLabels = {low:'Thấp',medium:'Trung bình',high:'Cao',urgent:'Khẩn cấp'}; %>
+<% const totalTasks = projects.reduce((n,p) => n + p.taskCount, 0); const completedTasks = projects.reduce((n,p) => n + p.completedCount, 0); %>
+<section class="dashboard-intro">
+  <p class="eyebrow">MANAGERTASK / DASHBOARD</p>
+  <h1>Tổng quan công việc</h1>
+  <p class="muted">Theo dõi nhóm, dự án và tiến độ thực hiện.</p>
+  <nav class="row dashboard-nav"><a href="#teams">Nhóm</a><a href="#create-project">Tạo dự án</a><a href="#projects">Dự án</a></nav>
+  <div class="metrics">
+    <div><span>Dự án</span><strong><%= projects.length %></strong></div>
+    <div><span>Nhóm</span><strong><%= teams.length %></strong></div>
+    <div><span>Công việc</span><strong><%= totalTasks %></strong></div>
+    <div><span>Đã hoàn thành</span><strong><%= completedTasks %></strong></div>
+  </div>
+</section>
+<% if (notice) { %><div class="notice" role="status"><%= notice %></div><% } %>
+<section class="card" id="teams">
+  <h2>Nhóm làm việc</h2>
+  <form action="/teams" method="post" class="row">
+    <div class="grow"><label for="team-name">Tên nhóm mới</label><input id="team-name" name="name" maxlength="255" required></div>
+    <button>Tạo nhóm</button>
+  </form>
+  <% for (const team of teams) { %>
+  <div class="sub">
+    <div class="row between"><h3><%= team.name %></h3><span class="badge">Trưởng nhóm · <%= team.leader_name %></span></div>
+    <% for (const member of team.members.filter(m => m.id !== team.leader_id)) { %>
+    <div class="row between space">
+      <span><%= member.username %> <span class="badge">Thành viên</span></span>
+      <% if (team.leader_id === user.id) { %>
+      <div class="row">
+        <form action="/teams/<%= team.id %>/transfer/<%= member.id %>" method="post" onsubmit="return confirm('Chuyển quyền trưởng nhóm cho thành viên này?')"><button class="secondary">Chuyển quyền</button></form>
+        <form action="/teams/<%= team.id %>/members/<%= member.id %>/remove" method="post" onsubmit="return confirm('Xóa thành viên và bỏ phân công?')"><button class="danger">Xóa</button></form>
+      </div>
+      <% } %>
     </div>
-</body>
-</html>
+    <% } %>
+    <% if (team.leader_id === user.id) { %>
+    <form action="/teams/<%= team.id %>/members" method="post" class="row space">
+      <div class="grow"><label>Tên đăng nhập hoặc email</label><input name="username" required></div><button class="secondary">Thêm thành viên</button>
+    </form>
+    <% } %>
+  </div>
+  <% } %>
+  <details class="space"><summary>Email tài khoản</summary>
+    <form action="/auth/email" method="post" class="row"><div class="grow"><label>Email của bạn</label><input type="email" name="email" maxlength="254" required></div><button class="secondary">Lưu email</button></form>
+  </details>
+</section>
+<section class="card" id="create-project">
+  <div class="row between"><h2>Quản lý dự án</h2><a class="button" href="/projects/new">Tạo dự án thủ công</a></div>
+  <h3 class="space">Tạo kế hoạch với AI</h3>
+  <form action="/projects/ai-create" method="post" class="stack">
+    <div><label for="prompt">Đề bài</label><textarea id="prompt" name="promptText" rows="3" required placeholder="Mô tả mục tiêu và yêu cầu dự án"></textarea></div>
+    <div><label for="ai-team">Nhóm</label><select id="ai-team" name="team_id"><option value="">Cá nhân</option>
+      <% for (const team of teams.filter(t => t.leader_id === user.id)) { %><option value="<%= team.id %>"><%= team.name %></option><% } %>
+    </select></div>
+    <div><button>Phân tích và tạo dự án</button></div>
+  </form>
+</section>
+<section id="projects">
+  <h2>Danh sách dự án</h2>
+  <% if (!projects.length) { %><p class="card muted">Chưa có dự án nào.</p><% } %>
+  <% for (const project of projects) { %>
+  <article class="card">
+    <div class="row between"><h3><%= project.title %></h3><span class="badge"><%= project.team_name || 'Cá nhân' %></span></div>
+    <p><%= project.description %></p>
+    <p class="muted"><%= project.start_date || 'Chưa có ngày bắt đầu' %> → <%= project.end_date || 'Chưa có deadline' %> · <%= ({planning:'Lập kế hoạch',in_progress:'Đang thực hiện',completed:'Hoàn thành'})[project.status] %></p>
+    <div class="row between"><strong>Tiến độ <%= project.progress %>%</strong><span class="muted"><%= project.completedCount %>/<%= project.taskCount %> task hoàn thành</span></div>
+    <progress value="<%= project.progress %>" max="100"></progress>
+    <% if (project.canEdit) { %><a class="button secondary" href="/projects/<%= project.id %>/edit">Chỉnh sửa dự án, giai đoạn và task</a><% } %>
+    <% if (project.people.length) { %>
+    <details class="space"><summary>Tiến độ theo thành viên</summary>
+      <% for (const person of project.people) { %>
+      <div class="row between"><span><%= person.name %> · <%= person.count %> task</span><strong><%= person.progress %>%</strong></div>
+      <progress value="<%= person.progress %>" max="100"></progress>
+      <% } %>
+    </details>
+    <% } %>
+    <% for (const stage of project.stages) { %>
+    <section class="sub">
+      <div class="row between"><h4><%= stage.stage_number %>. <%= stage.title %></h4><span class="badge"><%= stage.progress %>%</span></div>
+      <p class="muted"><%= stage.description %><% if (stage.allocated_hours) { %> · <%= stage.allocated_hours %> giờ dự kiến<% } %><% if (stage.deadline) { %> · Deadline <%= stage.deadline %><% } %></p>
+      <% if (!stage.tasks.length) { %><p class="muted">Chưa có công việc.</p><% } %>
+      <% for (const task of stage.tasks) { %>
+      <div class="task-item">
+        <div class="row between"><strong><%= task.title %></strong><span class="badge"><%= statusLabels[task.status] %></span></div>
+        <p><%= task.description %></p>
+        <p class="muted"><%= task.assignee_name || 'Chưa phân công' %> · Ưu tiên <%= priorityLabels[task.priority] %> · Deadline <%= task.deadline || 'Chưa đặt' %></p>
+        <div class="row between"><span class="muted">Tiến độ</span><strong><%= task.progress %>%</strong></div>
+        <progress value="<%= task.progress %>" max="100"></progress>
+        <% if (project.canEdit || task.assignee_id === user.id) { %>
+        <details><summary>Cập nhật công việc</summary>
+          <form action="/tasks/<%= task.id %>/update" method="post" class="stack task-update">
+            <div class="grid">
+              <div><label>Trạng thái</label><select name="status">
+                <% for (const [key,label] of Object.entries(statusLabels)) { %><option value="<%= key %>" <%= task.status === key ? 'selected' : '' %>><%= label %></option><% } %>
+              </select></div>
+              <div><label>Tiến độ (%)</label><input type="number" name="progress" min="0" max="100" step="1" value="<%= task.progress %>" required></div>
+            </div>
+            <div><label>Link sản phẩm</label><input name="submission_link" maxlength="255" value="<%= task.submission_link || '' %>"></div>
+            <div><button class="success">Lưu tiến độ</button></div>
+          </form>
+        </details>
+        <% } %>
+      </div>
+      <% } %>
+    </section>
+    <% } %>
+    <% if (project.status === 'completed') { %><a class="button" href="/projects/download-report/<%= project.id %>">Tải báo cáo PDF</a><% } %>
+  </article>
+  <% } %>
+</section>
+<script>
+document.querySelectorAll('.task-update').forEach(form => {
+  const status = form.elements.status, progress = form.elements.progress;
+  status.addEventListener('change', () => {
+    progress.value = status.value === 'todo' ? 0 : status.value === 'in_progress' ? 50 : 100;
+  });
+});
+</script>
+<%- include('partials/footer') %>

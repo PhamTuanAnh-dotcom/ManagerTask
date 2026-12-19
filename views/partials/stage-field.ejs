@@ -1,0 +1,12 @@
+<div class="sub stack stage-field">
+  <div class="row between"><h3>Giai đoạn <span class="stage-number"></span></h3><button type="button" class="danger remove-stage">Xóa giai đoạn</button></div>
+  <% if (stage.id) { %><input type="hidden" data-field="id" value="<%= stage.id %>"><% } %>
+  <div><label>Tên giai đoạn</label><input data-field="title" value="<%= stage.title || '' %>" maxlength="255" required></div>
+  <div><label>Mô tả</label><textarea data-field="description" rows="2"><%= stage.description || '' %></textarea></div>
+  <div><label>Deadline giai đoạn (tùy chọn)</label><input type="date" data-field="deadline" value="<%= stage.deadline || '' %>"></div>
+  <div><label>Giờ dự kiến (tùy chọn)</label><input type="number" min="1" max="100000" step="1" data-field="allocated_hours" value="<%= stage.allocated_hours || '' %>"></div>
+  <div class="tasks">
+    <% for (const task of (stage.tasks || [])) { %><%- include('task-field', { task, members, defaultDeadline }) %><% } %>
+  </div>
+  <button type="button" class="secondary add-task">Thêm công việc</button>
+</div>
